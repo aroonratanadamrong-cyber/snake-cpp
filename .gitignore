@@ -1,0 +1,7 @@
+# Visual Studio build output and cache
+.vs/
+x64/
+*.user
+
+# Degree practicals: not part of this repo
+Reference/
