@@ -40,8 +40,8 @@ void foodRandomizer() {
 	foodCol = rand() % GRID_SIZE;
 }
 
-bool isOnSnake(int row, int col, int startIndex) {
-	while (startIndex < snakeLength) {
+bool isOnSnake(int row, int col, int startIndex, int endIndex) {
+	while (startIndex < endIndex) {
 		if (snakeRow[startIndex] == row && snakeCol[startIndex] == col) {
 			return true;
 		}
@@ -50,14 +50,16 @@ bool isOnSnake(int row, int col, int startIndex) {
 	return false;
 }
 
-bool isOutside(int row, int col) {
-	return row < 0 || col < 0 || row >= GRID_SIZE || col >= GRID_SIZE;
+bool isCrashed(int row, int col) {
+	if (row < 0 || col < 0 || row >= GRID_SIZE || col >= GRID_SIZE) return true;
+
+	return isOnSnake(row, col, 1, snakeLength - 1);
 }
 
 void placeFood()
 {
 	foodRandomizer();
-	while (isOnSnake(foodRow, foodCol, 0)) {
+	while (isOnSnake(foodRow, foodCol, 0, snakeLength)) {
 		foodRandomizer();
 	}
 }
@@ -293,7 +295,10 @@ void initTexture()
 	}
 }
 
-void drawCell(int row, int col)
+const float TEX_X[4] = {0, 1, 1, 0};
+const float TEX_Y[4] = {1, 1, 0, 0};
+
+void drawCell(int row, int col, int turns = 0)
 {
 	float left = -1 + (col + BOARD_OFFSET_COL) * CELL_SIZE;
 	float bottom = -1 + (row + BOARD_OFFSET_ROW) * CELL_SIZE;
@@ -301,13 +306,13 @@ void drawCell(int row, int col)
 	float top = bottom + CELL_SIZE;
 
 	glBegin(GL_QUADS);
-	glTexCoord2f(0, 1);
+	glTexCoord2f(TEX_X[(0 + turns) % 4], TEX_Y[(0 + turns) % 4]);
 	glVertex2f(left, top);
-	glTexCoord2f(1, 1);
+	glTexCoord2f(TEX_X[(1 + turns) % 4], TEX_Y[(1 + turns) % 4]);
 	glVertex2f(right, top);
-	glTexCoord2f(1, 0);
+	glTexCoord2f(TEX_X[(2 + turns) % 4], TEX_Y[(2 + turns) % 4]);
 	glVertex2f(right, bottom);
-	glTexCoord2f(0, 0);
+	glTexCoord2f(TEX_X[(3 + turns) % 4], TEX_Y[(3 + turns) % 4]);
 	glVertex2f(left, bottom);
 	glEnd();
 }
@@ -338,8 +343,18 @@ void drawFood()
 	glDisable(GL_TEXTURE_2D);
 }
 
+int getTurns(int rowStep, int colStep) 
+{
+	if (rowStep == 1) return 1;
+	if (colStep == -1) return 2;
+	if (rowStep == -1) return 3;
+	return 0;
+}
+
 void drawSnake()
 {
+	
+
 	if (isGameOver) {
 		glColor3f(0.5f, 0.5f, 0.5f);
 	}
@@ -349,16 +364,21 @@ void drawSnake()
 
 	glEnable(GL_TEXTURE_2D);
 	for (int i = 0; i < snakeLength; i++) {
+		int turns = 0;
 		if (i == 0) {
+			turns = getTurns(movedRow, movedCol);
 			glBindTexture(GL_TEXTURE_2D, textSnakeHead);
 		}
 		else if (i == snakeLength - 1) {
+			int rowStep = snakeRow[i - 1] - snakeRow[i];
+			int colStep = snakeCol[i - 1] - snakeCol[i];
+			turns = getTurns(rowStep, colStep);
 			glBindTexture(GL_TEXTURE_2D, textSnakeTail);
 		}
 		else {
 			glBindTexture(GL_TEXTURE_2D, textSnakeBody);
 		}
-		drawCell(snakeRow[i], snakeCol[i]);
+		drawCell(snakeRow[i], snakeCol[i], turns);
 	}
 	glDisable(GL_TEXTURE_2D);
 }
@@ -432,11 +452,18 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int nCmdShow)
 			int nextRow = snakeRow[0] + dirRow;
 			int nextCol = snakeCol[0] + dirCol;
 
-			if (isOutside(nextRow, nextCol)) {
+			movedRow = dirRow;
+			movedCol = dirCol;
+
+			if (isCrashed(nextRow, nextCol)) {
 				isGameOver = true;
 				SetWindowText(hWnd, "Game Over - Press R");
 			}
 			else {
+				bool hasEaten = (nextRow == foodRow && nextCol == foodCol);
+
+				if (hasEaten) snakeLength++;
+
 				// Move Body
 				for (int i = snakeLength - 1; i > 0; i--) {
 					snakeRow[i] = snakeRow[i - 1];
@@ -444,21 +471,9 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int nCmdShow)
 				}
 				snakeRow[0] += dirRow;
 				snakeCol[0] += dirCol;
-				movedRow = dirRow;
-				movedCol = dirCol;
 
-
-				if (isOnSnake(snakeRow[0], snakeCol[0], 1)) {
-					isGameOver = true;
-					SetWindowText(hWnd, "Game Over - Press R");
-				}
 				// Eat food
-				else if (snakeRow[0] == foodRow && snakeCol[0] == foodCol) {
-					snakeLength++;
-					snakeRow[snakeLength - 1] = snakeRow[snakeLength - 2];
-					snakeCol[snakeLength - 1] = snakeCol[snakeLength - 2];
-					placeFood();
-				}
+				if (hasEaten) placeFood();
 			}
 
 			lastChanged = now;
