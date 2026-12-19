@@ -1,16 +1,28 @@
 #include <Windows.h>	//Window class
 #include <gl/Gl.h>		//OpenGL Class
+#include <gl/GLU.h>
+#include <stdio.h>
 #include <math.h>
 #include <cstdlib>
 
 #pragma comment (lib, "OpenGL32.lib")
+#pragma comment (lib, "GLU32.lib")
 
 #define WINDOW_TITLE "SNAKE"
 
+const int TOTAL_CELL = 23;
+const int BOARD_OFFSET_ROW = 0;
+const int BOARD_OFFSET_COL = 1;
 const int GRID_SIZE = 21;
-const float CELL_SIZE = 2.0f / GRID_SIZE;
+const float CELL_SIZE = 2.0f / TOTAL_CELL;
 const int MOVE_INTERVAL_MS = 150;
 const int MAX_SNAKE_LENGTH = GRID_SIZE * GRID_SIZE;
+
+GLuint textSnakeHead = 0;
+GLuint textSnakeBody = 0;
+GLuint textSnakeTail = 0;
+GLuint textFood = 0;
+bool textureLoaded = false;
 
 int snakeLength = 3;
 int snakeRow[MAX_SNAKE_LENGTH];
@@ -38,11 +50,8 @@ bool isOnSnake(int row, int col, int startIndex) {
 	return false;
 }
 
-bool isHeadOnEdge() {
-	if (snakeRow[0] == GRID_SIZE || snakeCol[0] == GRID_SIZE || snakeRow[0] < 0 || snakeCol[0] < 0) {
-		return true;
-	}
-	return false;
+bool isOutside(int row, int col) {
+	return row < 0 || col < 0 || row >= GRID_SIZE || col >= GRID_SIZE;
 }
 
 void placeFood()
@@ -77,6 +86,8 @@ void resetGame() {
 	// Reposition the food
 	placeFood();
 }
+
+//----------------------------------------------------------------------------
 
 LRESULT WINAPI WindowProcedure(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
@@ -160,19 +171,143 @@ bool initPixelFormat(HDC hdc)
 	else return false;
 }
 
-//------------------------------------------------------------------
+//----------------------------------------------------------------------------
+//BMP Structures
+//----------------------------------------------------------------------------
+#pragma pack(push, 1)
+struct BMPFILEHEADER
+{
+	unsigned short bfType;
+	unsigned int   bfSize;
+	unsigned short bfReserved1;
+	unsigned short bfReserved2;
+	unsigned int   bfOffBits;
+};
+
+struct BMPINFOHEADER
+{
+	unsigned int   biSize;
+	int            biWidth;
+	int            biHeight;
+	unsigned short biPlanes;
+	unsigned short biBitCount;
+	unsigned int   biCompression;
+	unsigned int   biSizeImage;
+	int            biXPelsPerMeter;
+	int            biYPelsPerMeter;
+	unsigned int   biClrUsed;
+	unsigned int   biClrImportant;
+};
+#pragma pack(pop)
+
+//----------------------------------------------------------------------------
+//BMP LOADER
+//----------------------------------------------------------------------------
+
+bool loadBMPTexture(const char* filename, GLuint& textureID)
+{
+	FILE* file;
+	fopen_s(&file, filename, "rb");
+
+	if (!file) {
+		MessageBoxA(NULL, filename, "Cannot open file", MB_OK);
+		return false;
+	}
+
+	BMPFILEHEADER fileHeader;
+	BMPINFOHEADER infoHeader;
+
+	fread(&fileHeader, sizeof(BMPFILEHEADER), 1, file);
+	fread(&infoHeader, sizeof(BMPINFOHEADER), 1, file);
+
+	if (fileHeader.bfType != 0x4D42) {
+		fclose(file);
+		MessageBoxA(NULL, filename, "Not a valid BMP file", MB_OK);
+		return false;
+	}
+
+
+	if (infoHeader.biBitCount != 32) {
+		fclose(file);
+		MessageBoxA(NULL, filename, "Only 32-bit BMP supported", MB_OK);
+		return false;
+	}
+
+	if (infoHeader.biCompression != 0) {
+		fclose(file);
+		MessageBoxA(NULL, filename, "Compressed BMP not supported", MB_OK);
+		return false;
+	}
+
+	int width = infoHeader.biWidth;
+	int height = infoHeader.biHeight;
+	int rowPadded = width * 4;
+	int dataSize = rowPadded * height;
+
+	unsigned char* data = new unsigned char[dataSize];
+
+	fseek(file, fileHeader.bfOffBits, SEEK_SET);
+	fread(data, 1, dataSize, file);
+	fclose(file);
+
+	for (int y = 0; y < height; y++) {
+		for (int x = 0; x < width; x++) {
+			int index = y * rowPadded + x * 4;
+			unsigned char temp = data[index];
+			data[index] = data[index + 2];
+			data[index + 2] = temp;
+		}
+	}
+
+	glGenTextures(1, &textureID);
+	glBindTexture(GL_TEXTURE_2D, textureID);
+
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+
+	glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0,
+		GL_RGBA, GL_UNSIGNED_BYTE, data);
+
+	delete[] data;
+	return true;
+}
+
+//----------------------------------------------------------------------------
+
+void initTexture()
+{
+	if (!textureLoaded)
+	{
+		bool ok1 = loadBMPTexture("snakeHead.bmp", textSnakeHead);
+		bool ok2 = loadBMPTexture("snakeBody.bmp", textSnakeBody);
+		bool ok3 = loadBMPTexture("snakeTail.bmp", textSnakeTail);
+		bool ok4 = loadBMPTexture("food.bmp", textFood);
+
+		if (ok1 && ok2 && ok3 && ok4) {
+			textureLoaded = true;
+		}
+	}
+}
 
 void drawCell(int row, int col)
 {
-	float left = -1 + col * CELL_SIZE;
-	float bottom = -1 + row * CELL_SIZE;
+	float left = -1 + (col + BOARD_OFFSET_COL) * CELL_SIZE;
+	float bottom = -1 + (row + BOARD_OFFSET_ROW) * CELL_SIZE;
 	float right = left + CELL_SIZE;
 	float top = bottom + CELL_SIZE;
 
 	glBegin(GL_QUADS);
+	glTexCoord2f(0, 1);
 	glVertex2f(left, top);
+	glTexCoord2f(1, 1);
 	glVertex2f(right, top);
+	glTexCoord2f(1, 0);
 	glVertex2f(right, bottom);
+	glTexCoord2f(0, 0);
 	glVertex2f(left, bottom);
 	glEnd();
 }
@@ -196,8 +331,11 @@ void drawBoard()
 
 void drawFood()
 { 
-	glColor3f(0.0f, 0.0f, 1.0f);
+	glEnable(GL_TEXTURE_2D);
+	glBindTexture(GL_TEXTURE_2D, textFood);
+	glColor3f(1.0f, 1.0f, 1.0f);
 	drawCell(foodRow, foodCol);
+	glDisable(GL_TEXTURE_2D);
 }
 
 void drawSnake()
@@ -206,13 +344,23 @@ void drawSnake()
 		glColor3f(0.5f, 0.5f, 0.5f);
 	}
 	else {
-		glColor3f(1.0f, 0.0f, 0.0f);
+		glColor3f(1.0f, 1.0f, 1.0f);
 	}
 
+	glEnable(GL_TEXTURE_2D);
 	for (int i = 0; i < snakeLength; i++) {
+		if (i == 0) {
+			glBindTexture(GL_TEXTURE_2D, textSnakeHead);
+		}
+		else if (i == snakeLength - 1) {
+			glBindTexture(GL_TEXTURE_2D, textSnakeTail);
+		}
+		else {
+			glBindTexture(GL_TEXTURE_2D, textSnakeBody);
+		}
 		drawCell(snakeRow[i], snakeCol[i]);
 	}
-	
+	glDisable(GL_TEXTURE_2D);
 }
 
 void display()
@@ -248,6 +396,9 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int nCmdShow)
 	initPixelFormat(hdc);
 	HGLRC hglrc = wglCreateContext(hdc);
 	if (!wglMakeCurrent(hdc, hglrc)) return false;
+	initTexture();
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
 	ShowWindow(hWnd, nCmdShow);
 
@@ -278,28 +429,36 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int nCmdShow)
 		DWORD now = GetTickCount();
 		if (now - lastChanged >= MOVE_INTERVAL_MS && !isGameOver) {
 
-			// Move Body
-			for (int i = snakeLength - 1; i > 0; i--) {
-				snakeRow[i] = snakeRow[i - 1];
-				snakeCol[i] = snakeCol[i - 1];
-			}
+			int nextRow = snakeRow[0] + dirRow;
+			int nextCol = snakeCol[0] + dirCol;
 
-			snakeRow[0] += dirRow;
-			snakeCol[0] += dirCol;
-			movedRow = dirRow;
-			movedCol = dirCol;
-
-
-			if (isOnSnake(snakeRow[0], snakeCol[0], 1) || isHeadOnEdge()) {
+			if (isOutside(nextRow, nextCol)) {
 				isGameOver = true;
 				SetWindowText(hWnd, "Game Over - Press R");
 			}
-			// Eat food
-			else if (snakeRow[0] == foodRow && snakeCol[0] == foodCol) {
-				snakeLength++;
-				snakeRow[snakeLength - 1] = snakeRow[snakeLength - 2];
-				snakeCol[snakeLength - 1] = snakeCol[snakeLength - 2];
-				placeFood();
+			else {
+				// Move Body
+				for (int i = snakeLength - 1; i > 0; i--) {
+					snakeRow[i] = snakeRow[i - 1];
+					snakeCol[i] = snakeCol[i - 1];
+				}
+				snakeRow[0] += dirRow;
+				snakeCol[0] += dirCol;
+				movedRow = dirRow;
+				movedCol = dirCol;
+
+
+				if (isOnSnake(snakeRow[0], snakeCol[0], 1)) {
+					isGameOver = true;
+					SetWindowText(hWnd, "Game Over - Press R");
+				}
+				// Eat food
+				else if (snakeRow[0] == foodRow && snakeCol[0] == foodCol) {
+					snakeLength++;
+					snakeRow[snakeLength - 1] = snakeRow[snakeLength - 2];
+					snakeCol[snakeLength - 1] = snakeCol[snakeLength - 2];
+					placeFood();
+				}
 			}
 
 			lastChanged = now;

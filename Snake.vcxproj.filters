@@ -19,4 +19,18 @@
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
+  <ItemGroup>
+    <Image Include="food.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
+    <Image Include="snakeBody.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
+    <Image Include="snakeHead.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
+    <Image Include="snakeTail.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
+  </ItemGroup>
 </Project>
