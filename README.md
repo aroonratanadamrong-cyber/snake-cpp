@@ -4,7 +4,7 @@ A classic snake game written in C++ using the Win32 API and legacy OpenGL (fixed
 
 ## How to play
 
-Steer the snake to the blue food. Each piece of food makes the snake one cell longer. The snake wraps around the edges of the board. If it runs into its own body, the game ends and the snake turns grey.
+Steer the snake to the blue food. Each piece of food makes the snake one cell longer. If it hits a wall or runs into its own body, the game ends and the snake turns grey.
 
 | Key | Action |
 |---|---|
@@ -18,7 +18,7 @@ Steer the snake to the blue food. Each piece of food makes the snake one cell lo
 - Fixed-step movement (one cell every 150 ms) that doesn't depend on frame rate
 - No 180° turns, including when two keys are pressed quickly within one step
 - Food never spawns on the snake
-- Game over on self-collision, with instant restart
+- Game over on hitting a wall or the snake's own body, with instant restart
 
 ## Building
 

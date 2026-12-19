@@ -38,6 +38,13 @@ bool isOnSnake(int row, int col, int startIndex) {
 	return false;
 }
 
+bool isHeadOnEdge() {
+	if (snakeRow[0] == GRID_SIZE || snakeCol[0] == GRID_SIZE || snakeRow[0] < 0 || snakeCol[0] < 0) {
+		return true;
+	}
+	return false;
+}
+
 void placeFood()
 {
 	foodRandomizer();
@@ -282,12 +289,8 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int nCmdShow)
 			movedRow = dirRow;
 			movedCol = dirCol;
 
-			if (snakeRow[0] == GRID_SIZE) snakeRow[0] = 0;
-			if (snakeCol[0] == GRID_SIZE) snakeCol[0] = 0;
-			if (snakeRow[0] < 0) snakeRow[0] = GRID_SIZE - 1;
-			if (snakeCol[0] < 0) snakeCol[0] = GRID_SIZE - 1;
 
-			if (isOnSnake(snakeRow[0], snakeCol[0], 1)) {
+			if (isOnSnake(snakeRow[0], snakeCol[0], 1) || isHeadOnEdge()) {
 				isGameOver = true;
 				SetWindowText(hWnd, "Game Over - Press R");
 			}
