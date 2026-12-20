@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <math.h>
 #include <cstdlib>
+#include <cstring>
 
 #pragma comment (lib, "OpenGL32.lib")
 #pragma comment (lib, "GLU32.lib")
@@ -17,27 +18,33 @@ const int GRID_SIZE = 21;
 const float CELL_SIZE = 2.0f / TOTAL_CELL;
 const int MOVE_INTERVAL_MS = 150;
 const int MAX_SNAKE_LENGTH = GRID_SIZE * GRID_SIZE;
+const int START_LENGTH = 3;
+const int FOOD_QTY = 5;
 
 GLuint textSnakeHead = 0;
 GLuint textSnakeBody = 0;
 GLuint textSnakeTail = 0;
 GLuint textFood = 0;
+GLuint fontList = 0;
 bool textureLoaded = false;
 
-int snakeLength = 3;
+int snakeLength = START_LENGTH;
 int snakeRow[MAX_SNAKE_LENGTH];
 int snakeCol[MAX_SNAKE_LENGTH];
 int dirRow = 0;
 int dirCol = 1;
 int movedRow = 0;
 int movedCol = 1;
-int foodRow = 0;
-int foodCol = 0;
+int foodX = 0;
+int foodY = 0;
+int foodRow[FOOD_QTY];
+int foodCol[FOOD_QTY];
+int score = 0;
 bool isGameOver = false;
 
 void foodRandomizer() {
-	foodRow = rand() % GRID_SIZE;
-	foodCol = rand() % GRID_SIZE;
+	foodX = rand() % GRID_SIZE;
+	foodY = rand() % GRID_SIZE;
 }
 
 bool isOnSnake(int row, int col, int startIndex, int endIndex) {
@@ -56,17 +63,28 @@ bool isCrashed(int row, int col) {
 	return isOnSnake(row, col, 1, snakeLength - 1);
 }
 
-void placeFood()
+int findFood(int row, int col) {
+	for (int i = 0; i < FOOD_QTY; i++) {
+		if (foodRow[i] == row && foodCol[i] == col) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+void placeFood(int index)
 {
 	foodRandomizer();
-	while (isOnSnake(foodRow, foodCol, 0, snakeLength)) {
+	while (isOnSnake(foodX, foodY, 0, snakeLength) || findFood(foodX, foodY) != -1) {
 		foodRandomizer();
 	}
+	foodRow[index] = foodX;
+	foodCol[index] = foodY;
 }
 
 void resetGame() {
 	// length back to 3
-	snakeLength = 3;
+	snakeLength = START_LENGTH;
 
 	// revert to starting position
 	snakeRow[0] = 10;
@@ -84,9 +102,12 @@ void resetGame() {
 
 	// game over flag back to false
 	isGameOver = false;
+	score = 0;
 
 	// Reposition the food
-	placeFood();
+	for (int i = 0; i < FOOD_QTY; i++) {
+		placeFood(i);
+	}
 }
 
 //----------------------------------------------------------------------------
@@ -295,6 +316,19 @@ void initTexture()
 	}
 }
 
+void initFont(HDC hdc) 
+{
+	HFONT font = CreateFont(32, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
+		ANSI_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
+		ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, "Arial");
+
+	HGDIOBJ oldFont = SelectObject(hdc, font);   // use our font
+	fontList = glGenLists(128);                  // reserve 128 empty stamps
+	wglUseFontBitmaps(hdc, 0, 128, fontList);    // fill them with letters
+	SelectObject(hdc, oldFont);                  // put the old font back
+	DeleteObject(font);                          // the stamps are made, font not needed
+}
+
 const float TEX_X[4] = {0, 1, 1, 0};
 const float TEX_Y[4] = {1, 1, 0, 0};
 
@@ -339,7 +373,9 @@ void drawFood()
 	glEnable(GL_TEXTURE_2D);
 	glBindTexture(GL_TEXTURE_2D, textFood);
 	glColor3f(1.0f, 1.0f, 1.0f);
-	drawCell(foodRow, foodCol);
+	for (int i = 0; i < FOOD_QTY; i++) {
+		drawCell(foodRow[i], foodCol[i]);
+	}
 	glDisable(GL_TEXTURE_2D);
 }
 
@@ -383,6 +419,20 @@ void drawSnake()
 	glDisable(GL_TEXTURE_2D);
 }
 
+void drawText(float x, float y, const char* text) 
+{
+	glColor3f(0.0f, 0.0f, 0.0f);      // black ink
+	glRasterPos2f(x, y);              // where the first letter starts
+	glListBase(fontList);             // which set of stamps to use
+	glCallLists((GLsizei)strlen(text), GL_UNSIGNED_BYTE, text);   // stamp each letter
+}
+
+void drawScore() {
+	char text[32];
+	sprintf_s(text, "Score: %d", score);
+	drawText(-0.91f, 0.88f, text);
+}
+
 void display()
 {
 	glClearColor(1.0f, 1.0f, 1.0f, 0.0f);
@@ -390,6 +440,7 @@ void display()
 	drawBoard();
 	drawSnake();
 	drawFood();
+	drawScore();
 }
 
 //------------------------------------------------------------------
@@ -417,6 +468,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int nCmdShow)
 	HGLRC hglrc = wglCreateContext(hdc);
 	if (!wglMakeCurrent(hdc, hglrc)) return false;
 	initTexture();
+	initFont(hdc);
 	glEnable(GL_BLEND);
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
@@ -460,9 +512,12 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int nCmdShow)
 				SetWindowText(hWnd, "Game Over - Press R");
 			}
 			else {
-				bool hasEaten = (nextRow == foodRow && nextCol == foodCol);
-
-				if (hasEaten) snakeLength++;
+				int eatenIndex = findFood(nextRow, nextCol);
+				if (eatenIndex != -1) 
+				{
+					score++;
+					snakeLength++;
+				}
 
 				// Move Body
 				for (int i = snakeLength - 1; i > 0; i--) {
@@ -472,8 +527,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int nCmdShow)
 				snakeRow[0] += dirRow;
 				snakeCol[0] += dirCol;
 
-				// Eat food
-				if (hasEaten) placeFood();
+				if (eatenIndex != -1) placeFood(eatenIndex);
 			}
 
 			lastChanged = now;
