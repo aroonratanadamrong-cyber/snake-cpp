@@ -5,6 +5,8 @@
 #include <math.h>
 #include <cstdlib>
 #include <cstring>
+#include <mmsystem.h>                 // must be below Windows.h
+#pragma comment (lib, "winmm.lib")    // the Windows sound library
 
 #pragma comment (lib, "OpenGL32.lib")
 #pragma comment (lib, "GLU32.lib")
@@ -19,7 +21,7 @@ const float CELL_SIZE = 2.0f / TOTAL_CELL;
 const int MOVE_INTERVAL_MS = 150;
 const int MAX_SNAKE_LENGTH = GRID_SIZE * GRID_SIZE;
 const int START_LENGTH = 3;
-const int FOOD_QTY = 5;
+const int FOOD_QTY = 22;
 
 GLuint textSnakeHead = 0;
 GLuint textSnakeBody = 0;
@@ -487,7 +489,9 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int nCmdShow)
 	snakeCol[1] = 9;
 	snakeCol[2] = 8;
 
+	mciSendString("open music.wav type mpegvideo alias music", NULL, 0, NULL);
 	resetGame();
+	mciSendString("play music from 0 repeat", NULL, 0, NULL);
 
 	while (true)
 	{
@@ -510,6 +514,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int nCmdShow)
 			if (isCrashed(nextRow, nextCol)) {
 				isGameOver = true;
 				SetWindowText(hWnd, "Game Over - Press R");
+				PlaySound("gameover.wav", NULL, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
 			}
 			else {
 				int eatenIndex = findFood(nextRow, nextCol);
@@ -517,6 +522,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int nCmdShow)
 				{
 					score++;
 					snakeLength++;
+					PlaySound("eat.wav", NULL, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
 				}
 
 				// Move Body

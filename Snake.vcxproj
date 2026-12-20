@@ -147,6 +147,11 @@
     <Image Include="snakeHead.bmp" />
     <Image Include="snakeTail.bmp" />
   </ItemGroup>
+  <ItemGroup>
+    <Media Include="eat.wav" />
+    <Media Include="gameover.wav" />
+    <Media Include="music.wav" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
